@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum TransactionType {
+  TOPUP
+  TRANSFER_OUT
+  TRANSFER_IN
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(150)
+  passwordHash String   @map("password_hash")
+  name         String   @db.VarChar(100)
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  wallet Wallet?
+
+  @@map("users")
+}
+
+model Wallet {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  balance   Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions Transaction[]
+
+  @@map("wallets")
+}
+
+model Transaction {
+  id                   String          @id @default(uuid()) @db.Uuid
+  walletId             String          @map("wallet_id") @db.Uuid
+  counterpartyWalletId String?         @map("counterparty_wallet_id") @db.Uuid
+  type                 TransactionType
+  amount               Int
+  balanceBefore        Int             @map("balance_before")
+  balanceAfter         Int             @map("balance_after")
+  idempotencyKey       String          @unique @map("idempotency_key") @db.VarChar(120)
+  note                 String?         @db.VarChar(150)
+  createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, createdAt])
+  @@map("transactions")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  action    String   @db.VarChar(60)
+  entityId  String   @map("entity_id") @db.VarChar(100)
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([entityId, createdAt])
+  @@map("audit_logs")
+}
